@@ -21,14 +21,24 @@ let players = {};
 try { players = JSON.parse(fs.readFileSync(FILE, 'utf8')); } catch (e) { /* yangi baza */ }
 let dirty = false;
 setInterval(() => { if (dirty) { dirty = false; fs.writeFile(FILE, JSON.stringify(players), () => {}); } }, 5000);
+// Har bir vaqt nazorati (3, 5, 10) uchun alohida Elo reyting: p.r[daqiqa], o'yinlar soni: p.n[daqiqa]
 function getPlayer(id, name) {
   let p = players[id];
-  if (!p) { p = players[id] = { name, rating: 1200, games: 0, wins: 0, losses: 0, draws: 0 }; dirty = true; }
+  if (!p) { p = players[id] = { name, games: 0, wins: 0, losses: 0, draws: 0 }; dirty = true; }
+  if (!p.r) { // eski bazadan o'tkazish
+    const old = p.rating || 1200;
+    p.r = { 3: old, 5: old, 10: old }; p.n = { 3: p.games || 0, 5: p.games || 0, 10: p.games || 0 }; dirty = true;
+  }
+  if (!p.pid) { p.pid = crypto.randomBytes(4).toString('hex'); dirty = true; } // ommaviy ID (maxfiy emas)
+  if (!p.h) { p.h = { 3: [], 5: [], 10: [] }; dirty = true; }               // reyting tarixi
   if (name && p.name !== name) { p.name = name; dirty = true; }
   return p;
 }
-const getTop = () => Object.values(players).filter((p) => p.games > 0)
-  .sort((a, b) => b.rating - a.rating).slice(0, 10).map((p) => ({ name: p.name, rating: p.rating }));
+for (const id in players) getPlayer(id);
+const byPid = (pid) => Object.values(players).find((p) => p.pid === pid);
+const PROV = 10; // dastlabki 10 o'yin: taxminiy reyting (belgisi \u00ab?\u00bb), K katta
+const getTop = (m = 5) => Object.values(players).filter((p) => p.r && p.n[m] > 0)
+  .sort((a, b) => b.r[m] - a.r[m]).slice(0, 10).map((p) => ({ name: p.name, rating: p.r[m], pid: p.pid }));
 const cleanName = (s) => String(s || '').replace(/[\u0000-\u001f<>]/g, '').trim().slice(0, 20);
 
 // ---------- Telegram Mini App autentifikatsiyasi ----------
@@ -76,7 +86,7 @@ const send = (ws, o) => { if (ws && ws.readyState === 1) ws.send(JSON.stringify(
 const sendTo = (uid, o) => send(conns.get(uid), o);
 const colorOf = (G, uid) => (G.white === uid ? 'w' : G.black === uid ? 'b' : null);
 const gameOf = (uid) => games.get(userGame.get(uid));
-const leaveQueues = (uid) => { for (const k in queues) queues[k] = queues[k].filter((x) => x !== uid); };
+const leaveQueues = (uid) => { for (const k in queues) queues[k] = queues[k].filter((e) => e.uid !== uid); };
 const dropRoom = (uid) => { for (const [c, r] of rooms) if (r.host === uid) rooms.delete(c); };
 function genCode() {
   const A = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -95,7 +105,8 @@ function view(G, uid) {
     type: 'game', id: G.id, color, board: G.g.board, turn: G.g.turn, ply: G.g.ply,
     mins: G.mins, inc: G.inc / 1000,
     clock: { w: Math.max(0, Math.round(clock.w)), b: Math.max(0, Math.round(clock.b)) },
-    white: { name: pw.name, rating: pw.rating }, black: { name: pb.name, rating: pb.rating },
+    white: { name: pw.name, rating: pw.r[G.mins], prov: pw.n[G.mins] < PROV, pid: pw.pid },
+    black: { name: pb.name, rating: pb.r[G.mins], prov: pb.n[G.mins] < PROV, pid: pb.pid },
     lastMove: G.lastMove, drawOffer: G.drawOffer,
     oppDisc: color ? !!G.disc[E.other(color)] : false,
     over: G.over ? G.result : null,
@@ -120,30 +131,43 @@ function finish(G, winner, reason) {
   if (G.over) return;
   G.over = true;
   const w = players[G.white], b = players[G.black];
-  let dw = 0;
+  let dw = 0, db = 0;
   if (G.g.ply >= 4) { // juda qisqa o'yinlar reytingga ta'sir qilmaydi
-    const ew = 1 / (1 + Math.pow(10, (b.rating - w.rating) / 400));
+    const m = G.mins, ra = w.r[m], rb = b.r[m];
+    const ew = 1 / (1 + Math.pow(10, (rb - ra) / 400));
     const sw = winner === 'w' ? 1 : winner === 'b' ? 0 : 0.5;
-    dw = Math.round(32 * (sw - ew));
-    w.rating += dw; b.rating -= dw; w.games++; b.games++;
+    const kw = w.n[m] < PROV ? 40 : 24, kb = b.n[m] < PROV ? 40 : 24;
+    dw = Math.round(kw * (sw - ew)); db = Math.round(kb * ((1 - sw) - (1 - ew)));
+    w.r[m] = Math.max(100, ra + dw); b.r[m] = Math.max(100, rb + db);
+    dw = w.r[m] - ra; db = b.r[m] - rb;
+    w.n[m]++; b.n[m]++; w.games++; b.games++;
+    for (const [p, x] of [[w, w.r[m]], [b, b.r[m]]]) { p.h[m].push(x); if (p.h[m].length > 60) p.h[m].shift(); }
     if (winner === 'w') { w.wins++; b.losses++; } else if (winner === 'b') { b.wins++; w.losses++; } else { w.draws++; b.draws++; }
     dirty = true;
   }
-  G.result = { winner, reason, delta: { w: dw, b: -dw } };
+  G.result = { winner, reason, delta: { w: dw, b: db } };
   push(G);
   userGame.delete(G.white); userGame.delete(G.black); games.delete(G.id);
 }
 
+// Kutish oralig'i: ±100 dan boshlanadi, har 5 soniyada +50 (taxminan 1 daqiqada hamma bilan)
+const rangeOf = (e) => 100 + Math.floor((Date.now() - e.t) / 5000) * 50;
 function tryMatch(mins) {
-  const q = queues[mins];
-  while (q.length >= 2) {
-    const a = q.shift();
-    let j = 0, best = Infinity;
-    q.forEach((u, i) => { const d = Math.abs(players[u].rating - players[a].rating); if (d < best) { best = d; j = i; } });
-    const b = q.splice(j, 1)[0];
-    startGame(a, b, mins);
+  for (;;) {
+    const q = queues[mins];
+    let pair = null, best = Infinity;
+    for (let i = 0; i < q.length; i++) {
+      for (let k = i + 1; k < q.length; k++) {
+        const d = Math.abs(players[q[i].uid].r[mins] - players[q[k].uid].r[mins]);
+        if (d <= Math.max(rangeOf(q[i]), rangeOf(q[k])) && d < best) { best = d; pair = [q[i], q[k]]; }
+      }
+    }
+    if (!pair) return;
+    queues[mins] = q.filter((e) => e !== pair[0] && e !== pair[1]);
+    startGame(pair[0].uid, pair[1].uid, mins);
   }
 }
+setInterval(() => [3, 5, 10].forEach(tryMatch), 2000);
 
 function handle(ws, m) {
   if (m.type === 'hello') {
@@ -159,7 +183,7 @@ function handle(ws, m) {
     if (old && old !== ws) { old.uid = null; send(old, { type: 'replaced' }); old.close(); }
     conns.set(id, ws); ws.uid = id;
     const p = getPlayer(id, name);
-    send(ws, { type: 'hello_ok', name: p.name, rating: p.rating, games: p.games, wins: p.wins });
+    send(ws, { type: 'hello_ok', pid: p.pid, name: p.name, r: p.r, n: p.n, games: p.games, wins: p.wins });
     const G = gameOf(id);
     if (G) { G.disc[colorOf(G, id)] = null; push(G); }
     return;
@@ -168,12 +192,17 @@ function handle(ws, m) {
   if (!uid) return;
   const G = gameOf(uid);
   switch (m.type) {
-    case 'top': return send(ws, { type: 'top', list: getTop() });
+    case 'profile': {
+      const p = m.pid ? byPid(String(m.pid)) : players[uid];
+      if (!p) return send(ws, { type: 'error', msg: 'Profil topilmadi' });
+      return send(ws, { type: 'profile', name: p.name, pid: p.pid, r: p.r, n: p.n, h: p.h, games: p.games, wins: p.wins, losses: p.losses, draws: p.draws });
+    }
+    case 'top': { const mm = [3, 5, 10].includes(+m.mins) ? +m.mins : 5; return send(ws, { type: 'top', mins: mm, list: getTop(mm) }); }
     case 'find': {
       if (G) return send(ws, view(G, uid));
       const mins = [3, 5, 10].includes(+m.mins) ? +m.mins : 5;
       leaveQueues(uid); dropRoom(uid);
-      queues[mins].push(uid);
+      queues[mins].push({ uid, t: Date.now() });
       send(ws, { type: 'queue' });
       return tryMatch(mins);
     }
