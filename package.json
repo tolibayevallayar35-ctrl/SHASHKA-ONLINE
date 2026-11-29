@@ -1,0 +1,9 @@
+{
+  "name": "shashka-online",
+  "version": "1.0.0",
+  "description": "Onlayn shashka (rus shashkasi): sayt + Telegram Mini App + PWA",
+  "main": "server.js",
+  "scripts": { "start": "node server.js", "test": "node test.js" },
+  "dependencies": { "ws": "^8.18.0" },
+  "engines": { "node": ">=18" }
+}

@@ -1,0 +1,258 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#12505a">
+<link rel="manifest" href="/manifest.json">
+<link rel="icon" href="/icon.svg">
+<title>Shashka onlayn</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+:root{--bg:#f2ead6;--fg:#1d2a2c;--muted:#5d6b6c;--card:#fbf6e8;--line:#d9ccaa;--tile-l:#efe2bf;--tile-d:#14606b;--accent:#14606b;--accent-fg:#fff;--gold:#c9a24b;--ivory:#f7f0dc;--ivory-b:#b9a97c;--ebony:#26201d;--ebony-b:#0e0b0a;--ok:#2f8f5b;--bad:#b3452f;
+ --serif:"Iowan Old Style","Palatino Linotype",Palatino,Georgia,serif;--sans:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+@media (prefers-color-scheme:dark){:root{--bg:#0f1d21;--fg:#eee6d2;--muted:#9fb0b0;--card:#16282d;--line:#2a4046;--tile-l:#cdb98a;--tile-d:#0f4a54;--accent:#2aa3b2;--accent-fg:#06161a}}
+*{box-sizing:border-box}[hidden]{display:none!important}
+html,body{margin:0;background:var(--bg);color:var(--fg);font-family:var(--sans);-webkit-tap-highlight-color:transparent}
+body{padding:env(safe-area-inset-top,0) env(safe-area-inset-right,0) env(safe-area-inset-bottom,0) env(safe-area-inset-left,0)}
+main{max-width:520px;margin:0 auto;padding:16px}
+h1{font-family:var(--serif);font-size:2rem;margin:8px 0 2px;font-weight:700;letter-spacing:.01em}
+h2{font-family:var(--serif);margin:0 0 6px}
+h3{font-family:var(--serif);margin:22px 0 6px}
+.sub{color:var(--muted);margin:0 0 14px}
+button{font:inherit;cursor:pointer;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--fg);padding:10px 14px;min-height:44px}
+button:focus-visible,input:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+button.primary{background:var(--accent);color:var(--accent-fg);border-color:var(--accent);font-weight:600;width:100%;margin:10px 0}
+button.on{border-color:var(--accent);box-shadow:inset 0 0 0 2px var(--accent);font-weight:600}
+button.danger{color:var(--bad)}
+input{font:inherit;padding:10px 12px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--fg);min-height:44px}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:8px 0}.row>*{flex:1}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 14px}
+#top{padding-left:1.2em;margin:0}#top li{padding:3px 0}
+#board{display:grid;grid-template-columns:repeat(8,1fr);aspect-ratio:1;width:100%;border:5px solid var(--tile-d);border-radius:8px;overflow:hidden;user-select:none;touch-action:manipulation}
+.sq{position:relative;display:flex;align-items:center;justify-content:center;background:var(--tile-l)}
+.sq.d{background:var(--tile-d)}
+.sq.last{box-shadow:inset 0 0 0 100px rgba(201,162,75,.28)}
+.sq.path{box-shadow:inset 0 0 0 4px var(--gold)}
+.sq.can{cursor:pointer}
+.sq.tgt::after{content:"";position:absolute;width:30%;height:30%;border-radius:50%;background:var(--gold);opacity:.9}
+.p{width:78%;height:78%;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:clamp(14px,5.4vw,28px);box-shadow:0 2px 3px rgba(0,0,0,.5),inset 0 0 0 5px rgba(0,0,0,.06)}
+.p.w{background:var(--ivory);border:3px solid var(--ivory-b);color:#8a6a1c}
+.p.b{background:var(--ebony);border:3px solid var(--ebony-b);color:var(--gold)}
+.sq.can .p{outline:3px solid rgba(201,162,75,.0)}
+.pl{display:flex;justify-content:space-between;align-items:center;padding:8px 4px;font-weight:600}
+.pl .r{color:var(--muted);font-weight:400;margin-left:6px}
+.clk{font-variant-numeric:tabular-nums;font-size:1.25rem;padding:2px 10px;border-radius:8px;background:var(--card);border:1px solid var(--line)}
+.clk.run{background:var(--accent);color:var(--accent-fg);border-color:var(--accent)}
+.clk.low{background:var(--bad);color:#fff;border-color:var(--bad)}
+#status{min-height:1.6em;text-align:center;margin:8px 0;font-weight:600}
+#offer{margin:6px 0;text-align:center}
+#modal{position:fixed;inset:0;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;padding:20px}
+#modal .card{max-width:340px;width:100%;text-align:center}
+#toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(20px + env(safe-area-inset-bottom,0));background:var(--ebony);color:#fff;padding:10px 16px;border-radius:10px;max-width:90%}
+#conn{position:fixed;top:0;left:0;right:0;text-align:center;background:var(--bad);color:#fff;padding:4px;font-size:.9rem}
+</style>
+</head>
+<body>
+<div id="conn" hidden>Aloqa uzildi. Qayta ulanmoqda…</div>
+<main>
+<section id="lobby">
+  <h1>Shashka</h1>
+  <p class="sub" id="me">Ulanmoqda…</p>
+  <div id="nameBox" class="row"><input id="name" maxlength="20" placeholder="Ismingiz" autocomplete="nickname"></div>
+  <div class="row" id="times" role="group" aria-label="Vaqt nazorati">
+    <button data-m="3">3 + 2</button><button data-m="5" class="on">5 + 3</button><button data-m="10">10 + 5</button>
+  </div>
+  <button class="primary" id="find">Tasodifiy raqib bilan o’ynash</button>
+  <div class="card">
+    <strong>Do’st bilan</strong>
+    <div class="row"><button id="create">Xona ochish</button></div>
+    <div class="row"><input id="code" maxlength="8" placeholder="Xona kodi" autocapitalize="characters"><button id="join">Kirish</button></div>
+    <div id="roominfo" hidden></div>
+  </div>
+  <h3>Eng yaxshilar</h3>
+  <ol id="top"><li>Hali o’yin yo’q</li></ol>
+</section>
+
+<section id="queue" hidden>
+  <h2>Raqib qidirilmoqda…</h2>
+  <p class="sub">Reytingi yaqin o’yinchi topilishi bilan o’yin boshlanadi.</p>
+  <button id="cancel">Bekor qilish</button>
+</section>
+
+<section id="game" hidden>
+  <div class="pl"><span id="oppName"></span><span class="clk" id="oppClk"></span></div>
+  <div id="board" role="grid" aria-label="Shashka taxtasi"></div>
+  <div class="pl"><span id="myName"></span><span class="clk" id="myClk"></span></div>
+  <div id="status" aria-live="polite"></div>
+  <div id="offer" hidden>Raqib durang taklif qildi
+    <div class="row"><button id="acc">Qabul qilish</button><button id="dec">Rad etish</button></div></div>
+  <div class="row"><button id="draw">Durang taklif qilish</button><button id="resign" class="danger">Taslim bo’lish</button></div>
+</section>
+</main>
+<div id="modal" hidden><div class="card"><h2 id="mt"></h2><p id="mp"></p><p id="md"></p><button class="primary" id="back">Lobbiga qaytish</button></div></div>
+<div id="toast" hidden></div>
+<script src="/engine.js"></script>
+<script>
+const $ = (s) => document.querySelector(s);
+const tg = window.Telegram && Telegram.WebApp && Telegram.WebApp.initData ? Telegram.WebApp : null;
+if (tg) { tg.ready(); tg.expand(); $('#nameBox').hidden = true; }
+else if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
+
+let ws, me = null, G = null, recvAt = 0, mins = 5, path = [], moves = [], pending = false, retry = 0, replaced = false, botName = '';
+const REASONS = { nomove: 'Yurish qolmagan tomon yutqazdi', resign: 'Taslim bo’ldi', timeout: 'Vaqt tugadi', disconnect: 'Aloqa uzildi', abandoned: 'Ikkala o’yinchi ketdi',
+  agreement: 'Kelishuv bo’yicha durang', repetition: 'Pozitsiya 3 marta takrorlandi', kings15: '15 yurish davomida faqat damalar yurdi, urish bo’lmadi', three_kings: '3 dama 1 damaga qarshi 15 yurishda yutolmadi' };
+
+function guestId() {
+  try {
+    let g = localStorage.getItem('gid');
+    if (!g) { g = [...crypto.getRandomValues(new Uint8Array(16))].map((x) => x.toString(16).padStart(2, '0')).join(''); localStorage.setItem('gid', g); }
+    return g;
+  } catch (e) { return window._gid || (window._gid = [...crypto.getRandomValues(new Uint8Array(16))].map((x) => x.toString(16).padStart(2, '0')).join('')); }
+}
+function savedName() { try { return localStorage.getItem('gname') || ''; } catch (e) { return ''; } }
+const send = (o) => { if (ws && ws.readyState === 1) ws.send(JSON.stringify(o)); };
+const show = (id) => { for (const s of ['lobby', 'queue', 'game']) $('#' + s).hidden = s !== id; };
+function toast(t) { const el = $('#toast'); el.textContent = t; el.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => (el.hidden = true), 3000); }
+
+function connect() {
+  ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host);
+  ws.onopen = () => {
+    retry = 0; $('#conn').hidden = true;
+    const n = $('#name').value.trim();
+    send(tg ? { type: 'hello', tg: tg.initData } : { type: 'hello', guest: guestId(), name: n });
+  };
+  ws.onmessage = (e) => on(JSON.parse(e.data));
+  ws.onclose = () => { if (replaced) return; $('#conn').hidden = false; setTimeout(connect, Math.min(5000, 500 * ++retry)); };
+}
+
+function on(m) {
+  switch (m.type) {
+    case 'hello_ok': {
+      me = m; $('#me').textContent = `${m.name} • reyting ${m.rating}`;
+      send({ type: 'top' });
+      const q = new URLSearchParams(location.search).get('room');
+      if (q && !G) { send({ type: 'join', code: q }); history.replaceState(null, '', location.pathname); }
+      break;
+    }
+    case 'queue': show('queue'); break;
+    case 'idle': show('lobby'); break;
+    case 'room': roomInfo(m); break;
+    case 'top': $('#top').innerHTML = ''; (m.list.length ? m.list : [{ name: 'Hali o’yin yo’q', rating: '' }]).forEach((p) => { const li = document.createElement('li'); li.textContent = p.rating ? `${p.name} — ${p.rating}` : p.name; $('#top').appendChild(li); }); break;
+    case 'error': toast(m.msg); break;
+    case 'replaced': replaced = true; $('#conn').textContent = 'Boshqa oynada ochildi. Sahifani yangilang.'; $('#conn').hidden = false; break;
+    case 'game': setGame(m); break;
+  }
+}
+
+function roomInfo(m) {
+  const link = tg && botName ? `https://t.me/${botName}?start=room_${m.code}` : `${location.origin}/?room=${m.code}`;
+  const box = $('#roominfo'); box.hidden = false; box.innerHTML = '';
+  const p = document.createElement('p'); p.textContent = `Kod: ${m.code}. Raqib kirishini kuting…`; box.appendChild(p);
+  const row = document.createElement('div'); row.className = 'row';
+  const b1 = document.createElement('button'); b1.textContent = tg ? 'Telegramda yuborish' : 'Havolani nusxalash';
+  b1.onclick = async () => {
+    if (tg) tg.openTelegramLink('https://t.me/share/url?url=' + encodeURIComponent(link) + '&text=' + encodeURIComponent('Shashka o’ynaymizmi?'));
+    else { try { await navigator.clipboard.writeText(link); toast('Havola nusxalandi'); } catch (e) { prompt('Havola:', link); } }
+  };
+  const b2 = document.createElement('button'); b2.textContent = 'Bekor qilish'; b2.onclick = () => { send({ type: 'cancel' }); box.hidden = true; };
+  row.append(b1, b2); box.appendChild(row);
+}
+
+function setGame(m) {
+  G = m; recvAt = Date.now(); pending = false; path = [];
+  show('game');
+  moves = G.color && G.turn === G.color && !G.over ? Shashka.legalMoves(G.board, G.color) : [];
+  render();
+  if (G.over) endModal();
+}
+
+function render() {
+  const flip = G.color === 'b';
+  const bd = $('#board'); bd.innerHTML = '';
+  const starts = new Set(moves.map((m) => m.path[0]));
+  const next = new Set(moves.filter((m) => path.every((x, k) => m.path[k] === x) && m.path.length > path.length).map((m) => m.path[path.length]));
+  const last = new Set(G.lastMove || []);
+  for (let k = 0; k < 64; k++) {
+    const i = flip ? 63 - k : k, r = i >> 3, c = i & 7;
+    const sq = document.createElement('div');
+    sq.className = 'sq' + ((r + c) % 2 ? ' d' : '');
+    if (last.has(i)) sq.classList.add('last');
+    if (path.includes(i)) sq.classList.add('path');
+    if (path.length && next.has(i)) sq.classList.add('tgt', 'can');
+    if (!path.length && starts.has(i)) sq.classList.add('can');
+    const ch = G.board[i];
+    if (ch !== '.') { const p = document.createElement('div'); p.className = 'p ' + ch.toLowerCase(); p.textContent = ch < 'a' ? '♛' : ''; sq.appendChild(p); }
+    sq.onclick = () => click(i, starts);
+    bd.appendChild(sq);
+  }
+  const opp = G.color === 'w' ? 'b' : 'w', mine = G.color || 'w', top = G.color ? opp : 'b';
+  const nm = (c) => { const p = c === 'w' ? G.white : G.black; return `${p.name} (${c === 'w' ? 'oq' : 'qora'}) • ${p.rating}`; };
+  $('#oppName').textContent = nm(top); $('#myName').textContent = nm(G.color ? mine : 'w');
+  const st = $('#status');
+  if (G.over) st.textContent = 'O’yin tugadi';
+  else if (G.turn === G.color) st.textContent = moves.length && moves[0].caps.length ? 'Sizning navbatingiz — urish majburiy!' : 'Sizning navbatingiz';
+  else st.textContent = G.oppDisc ? 'Raqib uzilib qoldi — 60 soniya kutiladi' : 'Raqib yurishi kutilmoqda…';
+  $('#offer').hidden = !(G.drawOffer && G.drawOffer !== G.color && !G.over);
+  $('#draw').disabled = !!G.drawOffer || !!G.over; $('#draw').textContent = G.drawOffer === G.color ? 'Durang taklif yuborildi' : 'Durang taklif qilish';
+  $('#resign').disabled = !!G.over;
+  tick();
+}
+
+function click(i, starts) {
+  if (pending || !moves.length) return;
+  if (path.length <= 1 && starts.has(i)) { path = path[0] === i ? [] : [i]; return render(); }
+  if (!path.length) return;
+  const ok = moves.some((m) => m.path.length > path.length && path.every((x, k) => m.path[k] === x) && m.path[path.length] === i);
+  if (!ok) return;
+  path.push(i);
+  const full = moves.find((m) => m.path.length === path.length && path.every((x, k) => m.path[k] === x));
+  if (full) { pending = true; send({ type: 'move', path }); }
+  render();
+}
+
+const fmt = (ms) => { const s = Math.ceil(Math.max(0, ms) / 1000); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
+function tick() {
+  if (!G) return;
+  const el = Date.now() - recvAt;
+  const set = (node, c) => {
+    const run = !G.over && G.turn === c, v = G.clock[c] - (run ? el : 0);
+    node.textContent = fmt(v); node.classList.toggle('run', run); node.classList.toggle('low', run && v < 20000);
+  };
+  const my = G.color || 'w', op = my === 'w' ? 'b' : 'w';
+  set($('#myClk'), my); set($('#oppClk'), op);
+}
+setInterval(tick, 250);
+
+function endModal() {
+  const o = G.over, c = G.color;
+  $('#mt').textContent = o.winner === null ? 'Durang' : o.winner === c ? 'Siz yutdingiz! 🎉' : 'Siz yutqazdingiz';
+  $('#mp').textContent = REASONS[o.reason] || '';
+  const d = c ? o.delta[c] : 0;
+  $('#md').textContent = d ? `Reyting: ${d > 0 ? '+' : ''}${d}` : (G.ply < 4 ? 'Qisqa o’yin: reyting o’zgarmadi' : '');
+  $('#modal').hidden = false;
+  if (me && c) me.rating = (c === 'w' ? G.white : G.black).rating;
+}
+
+$('#times').onclick = (e) => { const b = e.target.closest('button'); if (!b) return; mins = +b.dataset.m; document.querySelectorAll('#times button').forEach((x) => x.classList.toggle('on', x === b)); };
+$('#find').onclick = () => send({ type: 'find', mins });
+$('#create').onclick = () => send({ type: 'create', mins });
+$('#join').onclick = () => { const c = $('#code').value.trim(); if (c) send({ type: 'join', code: c }); };
+$('#cancel').onclick = () => send({ type: 'cancel' });
+$('#resign').onclick = () => { if (confirm('Taslim bo’lasizmi?')) send({ type: 'resign' }); };
+$('#draw').onclick = () => send({ type: 'draw_offer' });
+$('#acc').onclick = () => send({ type: 'draw_accept' });
+$('#dec').onclick = () => send({ type: 'draw_decline' });
+$('#back').onclick = () => {
+  $('#modal').hidden = true; G = null; moves = []; show('lobby'); $('#roominfo').hidden = true;
+  if (me) $('#me').textContent = `${me.name} • reyting ${me.rating}`;
+  send({ type: 'top' });
+};
+$('#name').value = savedName();
+$('#name').onchange = () => { try { localStorage.setItem('gname', $('#name').value.trim()); } catch (e) { /* ignore */ } if (ws) ws.close(); };
+
+fetch('/config').then((r) => r.json()).then((c) => { botName = c.bot || ''; }).catch(() => {});
+connect();
+</script>
+</body>
+</html>
