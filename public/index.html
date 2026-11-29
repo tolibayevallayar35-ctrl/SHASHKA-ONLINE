@@ -29,17 +29,19 @@ input{font:inherit;padding:10px 12px;border-radius:10px;border:1px solid var(--l
 .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:8px 0}.row>*{flex:1}
 .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 14px}
 #top{padding-left:1.2em;margin:0}#top li{padding:3px 0}
-#board{display:grid;grid-template-columns:repeat(8,1fr);aspect-ratio:1;width:100%;border:5px solid var(--tile-d);border-radius:8px;overflow:hidden;user-select:none;touch-action:manipulation}
-.sq{position:relative;display:flex;align-items:center;justify-content:center;background:var(--tile-l)}
+#board{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));grid-template-rows:repeat(8,minmax(0,1fr));aspect-ratio:1;width:100%;border:5px solid var(--tile-d);border-radius:8px;overflow:hidden;user-select:none;touch-action:manipulation}
+.sq{min-width:0;min-height:0;overflow:hidden;position:relative;display:flex;align-items:center;justify-content:center;background:var(--tile-l)}
 .sq.d{background:var(--tile-d)}
 .sq.last{box-shadow:inset 0 0 0 100px rgba(201,162,75,.28)}
 .sq.path{box-shadow:inset 0 0 0 4px var(--gold)}
 .sq.can{cursor:pointer}
 .sq.tgt::after{content:"";position:absolute;width:30%;height:30%;border-radius:50%;background:var(--gold);opacity:.9}
-.p{width:78%;height:78%;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:clamp(14px,5.4vw,28px);box-shadow:0 2px 3px rgba(0,0,0,.5),inset 0 0 0 5px rgba(0,0,0,.06)}
+.p{line-height:1;width:78%;height:78%;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:clamp(14px,5.4vw,28px);box-shadow:0 2px 3px rgba(0,0,0,.5),inset 0 0 0 5px rgba(0,0,0,.06)}
 .p.w{background:var(--ivory);border:3px solid var(--ivory-b);color:#8a6a1c}
 .p.b{background:var(--ebony);border:3px solid var(--ebony-b);color:var(--gold)}
 .sq.can .p{outline:3px solid rgba(201,162,75,.0)}
+.link{cursor:pointer}#top li.link:hover{text-decoration:underline}
+.pl>span:first-child{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-right:8px}
 .pl{display:flex;justify-content:space-between;align-items:center;padding:8px 4px;font-weight:600}
 .pl .r{color:var(--muted);font-weight:400;margin-left:6px}
 .clk{font-variant-numeric:tabular-nums;font-size:1.25rem;padding:2px 10px;border-radius:8px;background:var(--card);border:1px solid var(--line)}
@@ -59,6 +61,7 @@ input{font:inherit;padding:10px 12px;border-radius:10px;border:1px solid var(--l
 <section id="lobby">
   <h1>Shashka</h1>
   <p class="sub" id="me">Ulanmoqda…</p>
+  <div class="row"><button id="prof">Mening profilim</button></div>
   <div id="nameBox" class="row"><input id="name" maxlength="20" placeholder="Ismingiz" autocomplete="nickname"></div>
   <div class="row" id="times" role="group" aria-label="Vaqt nazorati">
     <button data-m="3">3 + 2</button><button data-m="5" class="on">5 + 3</button><button data-m="10">10 + 5</button>
@@ -70,14 +73,20 @@ input{font:inherit;padding:10px 12px;border-radius:10px;border:1px solid var(--l
     <div class="row"><input id="code" maxlength="8" placeholder="Xona kodi" autocapitalize="characters"><button id="join">Kirish</button></div>
     <div id="roominfo" hidden></div>
   </div>
-  <h3>Eng yaxshilar</h3>
+  <h3 id="topTitle">Eng yaxshilar</h3>
   <ol id="top"><li>Hali o’yin yo’q</li></ol>
 </section>
 
 <section id="queue" hidden>
   <h2>Raqib qidirilmoqda…</h2>
   <p class="sub">Reytingi yaqin o’yinchi topilishi bilan o’yin boshlanadi.</p>
+  <p id="qt" class="sub"></p>
   <button id="cancel">Bekor qilish</button>
+</section>
+
+<section id="profile" hidden>
+  <button id="pfBack">← Orqaga</button>
+  <div id="pfBody"></div>
 </section>
 
 <section id="game" hidden>
@@ -100,8 +109,53 @@ if (tg) { tg.ready(); tg.expand(); $('#nameBox').hidden = true; }
 else if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
 
 let ws, me = null, G = null, recvAt = 0, mins = 5, path = [], moves = [], pending = false, retry = 0, replaced = false, botName = '';
+const TITLES = [[2000, 'Ustoz'], [1800, 'Usta'], [1600, 'Usta nomzodi'], [1400, 'Kuchli'], [1200, 'Tajribali'], [1000, 'Havaskor'], [0, 'Boshlang’ich']];
+const title = (r) => TITLES.find((t) => r >= t[0])[1];
+let qStart = 0, PF = null, pfM = 5;
+const TL = { 3: '3 + 2', 5: '5 + 3', 10: '10 + 5' };
 const REASONS = { nomove: 'Yurish qolmagan tomon yutqazdi', resign: 'Taslim bo’ldi', timeout: 'Vaqt tugadi', disconnect: 'Aloqa uzildi', abandoned: 'Ikkala o’yinchi ketdi',
   agreement: 'Kelishuv bo’yicha durang', repetition: 'Pozitsiya 3 marta takrorlandi', kings15: '15 yurish davomida faqat damalar yurdi, urish bo’lmadi', three_kings: '3 dama 1 damaga qarshi 15 yurishda yutolmadi' };
+
+function renderProfile() {
+  const box = $('#pfBody'); box.innerHTML = '';
+  const add = (tag, text, cls) => { const e = document.createElement(tag); e.textContent = text; if (cls) e.className = cls; box.appendChild(e); return e; };
+  add('h2', PF.name);
+  add('p', `${title(PF.r[pfM])} • jami ${PF.games} o’yin: ${PF.wins} g’alaba, ${PF.draws} durang, ${PF.losses} mag’lubiyat`, 'sub');
+  const row = document.createElement('div'); row.className = 'row';
+  [3, 5, 10].forEach((m) => {
+    const b = document.createElement('button');
+    b.textContent = `${TL[m]}: ${PF.r[m]}${PF.n[m] < 10 ? '?' : ''}`;
+    if (m === pfM) b.className = 'on';
+    b.onclick = () => { pfM = m; renderProfile(); };
+    row.appendChild(b);
+  });
+  box.appendChild(row);
+  const hist = (PF.h && PF.h[pfM]) || [];
+  if (hist.length < 2) return add('p', 'Grafik uchun shu vaqt nazoratida kamida 2 ta hisobli o’yin kerak.', 'sub');
+  const W = 320, H = 150, pad = 26, NS = 'http://www.w3.org/2000/svg';
+  const mn = Math.min(...hist), mx = Math.max(...hist), span = Math.max(1, mx - mn);
+  const pts = hist.map((v, i) => [pad + (i * (W - 2 * pad)) / (hist.length - 1), H - pad - ((v - mn) * (H - 2 * pad)) / span]);
+  const svg = document.createElementNS(NS, 'svg'); svg.setAttribute('viewBox', `0 0 ${W} ${H}`); svg.setAttribute('width', '100%');
+  const line = document.createElementNS(NS, 'polyline');
+  line.setAttribute('points', pts.map((p) => p.join(',')).join(' ')); line.setAttribute('fill', 'none');
+  line.setAttribute('stroke', 'var(--accent)'); line.setAttribute('stroke-width', '3'); line.setAttribute('stroke-linejoin', 'round');
+  svg.appendChild(line);
+  const dot = document.createElementNS(NS, 'circle'); const lp = pts[pts.length - 1];
+  dot.setAttribute('cx', lp[0]); dot.setAttribute('cy', lp[1]); dot.setAttribute('r', 5); dot.setAttribute('fill', 'var(--gold)'); svg.appendChild(dot);
+  [[mx, 14], [mn, H - 8]].forEach(([v, y]) => {
+    const t = document.createElementNS(NS, 'text'); t.textContent = v; t.setAttribute('x', 2); t.setAttribute('y', y);
+    t.setAttribute('fill', 'var(--muted)'); t.setAttribute('font-size', '12'); svg.appendChild(t);
+  });
+  box.appendChild(svg);
+  add('p', `Oxirgi ${hist.length} ta o’yin (${TL[pfM]})`, 'sub');
+}
+setInterval(() => {
+  if ($('#queue').hidden) return;
+  const s = Math.floor((Date.now() - qStart) / 1000);
+  $('#qt').textContent = `Kutilmoqda: ${s} soniya • qidiruv oralig’i: ±${100 + Math.floor(s / 5) * 50} reyting`;
+}, 1000);
+
+function lobbyLabel() { if (me) $('#me').textContent = `${me.name} • ${title(me.r[mins])} • ${TL[mins]}: ${me.r[mins]}${me.n[mins] < 10 ? '?' : ''}`; }
 
 function guestId() {
   try {
@@ -112,7 +166,7 @@ function guestId() {
 }
 function savedName() { try { return localStorage.getItem('gname') || ''; } catch (e) { return ''; } }
 const send = (o) => { if (ws && ws.readyState === 1) ws.send(JSON.stringify(o)); };
-const show = (id) => { for (const s of ['lobby', 'queue', 'game']) $('#' + s).hidden = s !== id; };
+const show = (id) => { for (const s of ['lobby', 'queue', 'game', 'profile']) $('#' + s).hidden = s !== id; };
 function toast(t) { const el = $('#toast'); el.textContent = t; el.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => (el.hidden = true), 3000); }
 
 function connect() {
@@ -129,16 +183,17 @@ function connect() {
 function on(m) {
   switch (m.type) {
     case 'hello_ok': {
-      me = m; $('#me').textContent = `${m.name} • reyting ${m.rating}`;
-      send({ type: 'top' });
+      me = m; lobbyLabel(); send({ type: 'top', mins });
       const q = new URLSearchParams(location.search).get('room');
       if (q && !G) { send({ type: 'join', code: q }); history.replaceState(null, '', location.pathname); }
       break;
     }
-    case 'queue': show('queue'); break;
+    case 'queue': qStart = Date.now(); show('queue'); break;
+    case 'profile': PF = m; pfM = mins; show('profile'); renderProfile(); break;
     case 'idle': show('lobby'); break;
     case 'room': roomInfo(m); break;
-    case 'top': $('#top').innerHTML = ''; (m.list.length ? m.list : [{ name: 'Hali o’yin yo’q', rating: '' }]).forEach((p) => { const li = document.createElement('li'); li.textContent = p.rating ? `${p.name} — ${p.rating}` : p.name; $('#top').appendChild(li); }); break;
+    case 'top': $('#topTitle').textContent = `Eng yaxshilar (${TL[m.mins]})`; $('#top').innerHTML = ''; (m.list.length ? m.list : [{ name: 'Hali o’yin yo’q', rating: '' }]).forEach((p) => { const li = document.createElement('li'); li.textContent = p.rating ? `${p.name} — ${p.rating} (${title(p.rating)})` : p.name;
+    if (p.pid) { li.className = 'link'; li.tabIndex = 0; li.onclick = () => send({ type: 'profile', pid: p.pid }); } $('#top').appendChild(li); }); break;
     case 'error': toast(m.msg); break;
     case 'replaced': replaced = true; $('#conn').textContent = 'Boshqa oynada ochildi. Sahifani yangilang.'; $('#conn').hidden = false; break;
     case 'game': setGame(m); break;
@@ -187,7 +242,7 @@ function render() {
     bd.appendChild(sq);
   }
   const opp = G.color === 'w' ? 'b' : 'w', mine = G.color || 'w', top = G.color ? opp : 'b';
-  const nm = (c) => { const p = c === 'w' ? G.white : G.black; return `${p.name} (${c === 'w' ? 'oq' : 'qora'}) • ${p.rating}`; };
+  const nm = (c) => { const p = c === 'w' ? G.white : G.black; return `${p.name} (${c === 'w' ? 'oq' : 'qora'}) • ${p.rating}${p.prov ? '?' : ''}`; };
   $('#oppName').textContent = nm(top); $('#myName').textContent = nm(G.color ? mine : 'w');
   const st = $('#status');
   if (G.over) st.textContent = 'O’yin tugadi';
@@ -229,15 +284,20 @@ function endModal() {
   $('#mt').textContent = o.winner === null ? 'Durang' : o.winner === c ? 'Siz yutdingiz! 🎉' : 'Siz yutqazdingiz';
   $('#mp').textContent = REASONS[o.reason] || '';
   const d = c ? o.delta[c] : 0;
-  $('#md').textContent = d ? `Reyting: ${d > 0 ? '+' : ''}${d}` : (G.ply < 4 ? 'Qisqa o’yin: reyting o’zgarmadi' : '');
+  const newR = c ? (c === 'w' ? G.white : G.black).rating : 0;
+  let md = d ? `Reyting: ${d > 0 ? '+' : ''}${d}` : (G.ply < 4 ? 'Qisqa o’yin: reyting o’zgarmadi' : '');
+  if (d > 0 && title(newR) !== title(newR - d)) md += ` • Yangi unvon: ${title(newR)} 🎉`;
+  $('#md').textContent = md;
   $('#modal').hidden = false;
-  if (me && c) me.rating = (c === 'w' ? G.white : G.black).rating;
+  if (me && c) { me.r[G.mins] = (c === 'w' ? G.white : G.black).rating; if (G.ply >= 4) me.n[G.mins]++; }
 }
 
-$('#times').onclick = (e) => { const b = e.target.closest('button'); if (!b) return; mins = +b.dataset.m; document.querySelectorAll('#times button').forEach((x) => x.classList.toggle('on', x === b)); };
+$('#times').onclick = (e) => { const b = e.target.closest('button'); if (!b) return; mins = +b.dataset.m; document.querySelectorAll('#times button').forEach((x) => x.classList.toggle('on', x === b)); lobbyLabel(); send({ type: 'top', mins }); };
 $('#find').onclick = () => send({ type: 'find', mins });
 $('#create').onclick = () => send({ type: 'create', mins });
 $('#join').onclick = () => { const c = $('#code').value.trim(); if (c) send({ type: 'join', code: c }); };
+$('#prof').onclick = () => send({ type: 'profile' });
+$('#pfBack').onclick = () => show('lobby');
 $('#cancel').onclick = () => send({ type: 'cancel' });
 $('#resign').onclick = () => { if (confirm('Taslim bo’lasizmi?')) send({ type: 'resign' }); };
 $('#draw').onclick = () => send({ type: 'draw_offer' });
@@ -245,8 +305,7 @@ $('#acc').onclick = () => send({ type: 'draw_accept' });
 $('#dec').onclick = () => send({ type: 'draw_decline' });
 $('#back').onclick = () => {
   $('#modal').hidden = true; G = null; moves = []; show('lobby'); $('#roominfo').hidden = true;
-  if (me) $('#me').textContent = `${me.name} • reyting ${me.rating}`;
-  send({ type: 'top' });
+  lobbyLabel(); send({ type: 'top', mins });
 };
 $('#name').value = savedName();
 $('#name').onchange = () => { try { localStorage.setItem('gname', $('#name').value.trim()); } catch (e) { /* ignore */ } if (ws) ws.close(); };
